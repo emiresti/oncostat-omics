@@ -1,5 +1,6 @@
 # OncoStat-Omics
 
+[![Live Demo](https://img.shields.io/badge/▶_Live_Demo-emiresti.github.io/oncostat--omics-0d9488?style=for-the-badge&labelColor=0f172a)](https://emiresti.github.io/oncostat-omics/)
 [![Biostatistical Verification CI](https://github.com/emiresti/oncostat-omics/actions/workflows/ci.yml/badge.svg)](https://github.com/emiresti/oncostat-omics/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-0d9488.svg)](https://www.python.org/)
 [![Tests](https://img.shields.io/badge/unit%20tests-14%2F14%20passing-10b981.svg)](#quick-start)

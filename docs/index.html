@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OncoStat-Omics — Translational Biostatistics &amp; Biomarker Validation Workbench</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cpath d='M18 46 L28 32 L38 38 L48 18' stroke='%2314b8a6' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='48' cy='18' r='4.5' fill='%23f43f5e'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M4 18L9.5 11.5L14 14.5L20 6" stroke="#2dd4bf" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="20" cy="6" r="2.5" fill="#fb7185"/>
+            <circle cx="9.5" cy="11.5" r="2" fill="#38bdf8"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">OncoStat-Omics <span class="ver-chip">v1.0 • Live Web Studio</span></div>
+          <div class="brand-sub">Empirical Bayes RNA-Seq DE • Pre-Ranked GSEA • Leakage-Free Cox Survival Validation</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <a class="btn-outline-dark" href="https://github.com/emiresti/oncostat-omics" target="_blank" rel="noopener">GitHub Repo ↗</a>
+        <button id="btn-export-de" class="btn-outline-dark" type="button">↓ DE Table CSV</button>
+        <button id="btn-export-val" class="btn-outline-dark" type="button">↓ Risk Scores CSV</button>
+        <button id="btn-export-pdf" class="btn-teal" type="button">📄 Print / Save PDF Report</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="control-ribbon">
+    <div class="container ribbon-grid">
+      <div class="ctrl-group ctrl-wide">
+        <label for="sel-cohort">Oncology Study Cohort</label>
+        <select id="sel-cohort">
+          <option value="nsclc_io">NSCLC Precision Oncology (N=300 • 180 Discovery / 120 Validation)</option>
+          <option value="tnbc_cr">TNBC Chemoresistance Benchmark (N=240 • 144 Discovery / 96 Validation)</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label for="sel-fdr">BH-FDR Threshold</label>
+        <select id="sel-fdr">
+          <option value="0.01">q ≤ 0.01 (Strict)</option>
+          <option value="0.05" selected>q ≤ 0.05 (Standard)</option>
+          <option value="0.10">q ≤ 0.10 (Exploratory)</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label for="sel-lfc">Effect Size |log₂FC|</label>
+        <select id="sel-lfc">
+          <option value="0.5">≥ 0.50 (1.41×)</option>
+          <option value="1.0" selected>≥ 1.00 (2.00×)</option>
+          <option value="1.5">≥ 1.50 (2.83×)</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group ctrl-toggle">
+        <label>ComBat Batch Correction</label>
+        <button id="btn-combat-toggle" class="toggle-pill active" type="button" aria-pressed="true">
+          <span class="tp-dot"></span>
+          <span id="combat-toggle-label">Empirical Bayes ON</span>
+        </button>
+      </div>
+
+      <div class="ctrl-status">
+        <span class="status-pill" id="run-badge">Ready</span>
+      </div>
+    </div>
+  </section>
+
+  <main class="container main-wrap">
+    <nav class="tab-bar" role="tablist">
+      <button class="tab-btn active" data-tab="overview" type="button">1. Cohort QC &amp; ComBat PCA</button>
+      <button class="tab-btn" data-tab="de" type="button">2. Empirical Bayes DE &amp; Volcano</button>
+      <button class="tab-btn" data-tab="gsea" type="button">3. Pathway Enrichment (GSEA &amp; ORA)</button>
+      <button class="tab-btn" data-tab="survival" type="button">4. Prognostic Cox &amp; External Validation</button>
+      <button class="tab-btn" data-tab="methods" type="button">5. Methodology &amp; Local Python CLI</button>
+    </nav>
+
+    <section class="kpi-strip" id="kpi-strip">
+      <div class="kpi-card">
+        <div class="kpi-label">COMBAT BATCH R² REDUCTION</div>
+        <div class="kpi-value" id="kpi-batch">—</div>
+        <div class="kpi-sub" id="kpi-batch-sub">Sequencing center confounding removed</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">MODERATED DE BIOMARKERS</div>
+        <div class="kpi-value" id="kpi-de">—</div>
+        <div class="kpi-sub" id="kpi-de-sub">Smyth (2004) eBayes • BH-FDR controlled</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">EXTERNAL VALIDATION C-INDEX</div>
+        <div class="kpi-value" id="kpi-cindex">—</div>
+        <div class="kpi-sub" id="kpi-cindex-sub">Frozen Discovery signature • Bootstrap 95% CI</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">EXTERNAL SURVIVAL SEPARATION</div>
+        <div class="kpi-value" id="kpi-surv">—</div>
+        <div class="kpi-sub" id="kpi-surv-sub">Log-Rank p-value &amp; 60-Month RMST Gain</div>
+      </div>
+    </section>
+
+    <section class="tab-panel active" id="panel-overview">
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>PCA Before ComBat Batch Correction</h2>
+              <p class="card-sub">DESeq2 Median-of-Ratios log₂ expression — sequencing center dominates PC1/PC2</p>
+            </div>
+            <div class="inline-switch">
+              <button class="mini-seg active" data-pca-color="batch" type="button">Color: Batch</button>
+              <button class="mini-seg" data-pca-color="condition" type="button">Color: Condition</button>
+            </div>
+          </div>
+          <div class="chart-meta-row" id="pca-before-meta"></div>
+          <div id="chart-pca-before" class="chart-box"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>PCA After Empirical Bayes ComBat</h2>
+              <p class="card-sub">Location-scale shrinkage removes center batch while preserving Tumor vs. Normal signal</p>
+            </div>
+            <span class="badge-teal" id="badge-batch-drop">Batch R² —</span>
+          </div>
+          <div class="chart-meta-row" id="pca-after-meta"></div>
+          <div id="chart-pca-after" class="chart-box"></div>
+        </article>
+      </div>
+
+      <div class="grid-2-asym">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Table 1. Clinical &amp; Technical Cohort Baseline Characteristics</h2>
+              <p class="card-sub">Discovery vs. Independent External Validation (ICH E9 / TRIPOD format)</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="sci-table" id="table-baseline">
+              <thead>
+                <tr><th>Characteristic</th><th>Overall</th><th>Discovery</th><th>External Validation</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>DESeq2 Library Depth vs. Size Factors</h2>
+              <p class="card-sub">Median-of-ratios corrects sequencing depth &amp; RNA composition bias</p>
+            </div>
+          </div>
+          <div id="chart-size-factors" class="chart-box"></div>
+          <div class="qc-foot" id="qc-summary-foot"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="panel-de">
+      <div class="grid-2-asym">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Interactive Volcano Plot — Limma Empirical Bayes Moderated t</h2>
+              <p class="card-sub">Hover any point for statistics • <strong>Click any gene</strong> to open its Single-Gene Survival &amp; Expression Deep-Dive</p>
+            </div>
+            <div class="legend-inline">
+              <span><i class="dot up"></i>Up</span>
+              <span><i class="dot down"></i>Down</span>
+              <span><i class="dot ns"></i>NS</span>
+            </div>
+          </div>
+          <div id="chart-volcano" class="chart-box tall"></div>
+        </article>
+
+        <div class="stack-col">
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2>Empirical Bayes Variance Shrinkage</h2>
+                <p class="card-sub" id="eb-hyper-sub">Smyth (2004): pulls noisy gene variances toward s₀²</p>
+              </div>
+            </div>
+            <div id="chart-eb-shrink" class="chart-box sm"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2>p-Value Calibration Diagnostic</h2>
+                <p class="card-sub" id="pval-pi0-sub">Uniform null tail + anti-conservative enrichment near 0</p>
+              </div>
+            </div>
+            <div id="chart-pval-hist" class="chart-box sm"></div>
+          </article>
+        </div>
+      </div>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Moderated Differential Expression Table (Discovery Cohort)</h2>
+            <p class="card-sub">Click any gene row to inspect Tumor vs. Normal boxplot and single-gene Kaplan–Meier survival curve</p>
+          </div>
+          <div class="table-controls">
+            <input type="search" id="de-search" placeholder="Filter HGNC symbol or pathway..." />
+            <select id="de-status-filter">
+              <option value="ALL">All Genes</option>
+              <option value="SIG" selected>Significant (Up + Down)</option>
+              <option value="Up">Up-regulated Only</option>
+              <option value="Down">Down-regulated Only</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap max-h">
+          <table class="sci-table clickable-rows" id="table-de">
+            <thead>
+              <tr>
+                <th>Gene</th><th>Hallmark Pathway</th><th class="num">Avg log₂</th><th class="num">log₂FC</th>
+                <th class="num">Ord. t</th><th class="num">Mod. t</th><th class="num">p-value</th>
+                <th class="num">BH-FDR q</th><th class="num">Storey q</th><th>Call</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section class="tab-panel" id="panel-gsea">
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Hallmark Oncology Pathways — Normalized Enrichment Score (NES)</h2>
+              <p class="card-sub">Pre-Ranked GSEA (ranked by moderated t) • Click any bar to plot its running mountain curve</p>
+            </div>
+          </div>
+          <div id="chart-gsea-nes" class="chart-box tall"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2 id="mountain-title">GSEA Running Enrichment Score Mountain Plot</h2>
+              <p class="card-sub" id="mountain-sub">Weighted (p=1) running ES &amp; gene rank barcode ticks</p>
+            </div>
+          </div>
+          <div id="chart-gsea-mountain" class="chart-box"></div>
+          <div class="leading-edge-box">
+            <div class="le-label">Leading-Edge Core Enrichment Genes (Click to inspect survival):</div>
+            <div id="leading-edge-chips" class="chip-row"></div>
+          </div>
+        </article>
+      </div>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Pre-Ranked GSEA &amp; Hypergeometric Over-Representation Analysis (ORA)</h2>
+            <p class="card-sub">Cross-validating rank-based GSEA against exact Fisher/Hypergeometric ORA enrichment</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="sci-table clickable-rows" id="table-gsea">
+            <thead>
+              <tr>
+                <th>Hallmark Pathway</th><th class="num">Size</th><th class="num">ES</th><th class="num">NES</th>
+                <th class="num">Perm. p</th><th class="num">GSEA FDR</th><th class="num">ORA Overlap</th>
+                <th class="num">ORA OR</th><th class="num">ORA FDR</th><th>Direction</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section class="tab-panel" id="panel-survival">
+      <div class="audit-banner">
+        <span class="audit-badge">ZERO DATA LEAKAGE • TRIPOD LEVEL 2B/3</span>
+        <span>
+          Feature screening, standardization (μ, σ), Elastic-Net Cox penalties (5-fold CV), and High/Low median cutpoint were strictly frozen on the Discovery cohort before evaluating the untouched External Validation cohort.
+        </span>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>External Validation — Kaplan–Meier Overall Survival</h2>
+              <p class="card-sub" id="km-val-sub">Frozen Discovery risk threshold applied to independent cohort (Greenwood log-log 95% CI)</p>
+            </div>
+            <span class="badge-teal" id="badge-val-lr">Log-Rank p —</span>
+          </div>
+          <div id="chart-km-val" class="chart-box"></div>
+          <div class="at-risk-table" id="at-risk-val"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Multivariable Cox PH Forest Plot (External Validation)</h2>
+              <p class="card-sub">Tests independent prognostic power of the Omics Risk Score adjusted for Stage, Age &amp; TP53</p>
+            </div>
+          </div>
+          <div id="chart-forest" class="chart-box"></div>
+          <div class="inc-box" id="incremental-metrics"></div>
+        </article>
+      </div>
+
+      <div class="grid-3">
+        <article class="card">
+          <div class="card-head">
+            <div><h2>IPCW Time-Dependent ROC</h2><p class="card-sub">External cohort discrimination at 1-, 3-, and 5-year horizons</p></div>
+          </div>
+          <div id="chart-roc" class="chart-box sm"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div><h2>Decision Curve Analysis (36 Mo)</h2><p class="card-sub">Net clinical benefit: Omics + Clinical vs. Clinical-Only</p></div>
+          </div>
+          <div id="chart-dca" class="chart-box sm"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div><h2>Frozen Multi-Gene Cox Weights</h2><p class="card-sub">Elastic-Net penalized β coefficients (click gene to inspect)</p></div>
+          </div>
+          <div id="chart-sig-weights" class="chart-box sm"></div>
+        </article>
+      </div>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Discovery Cohort Reference — Kaplan–Meier &amp; 5-Fold CV Hyperparameter Tuning</h2>
+            <p class="card-sub" id="cv-tuning-sub">Out-of-fold Discovery CV concordance across Elastic-Net (λ₂, λ₁) grid</p>
+          </div>
+        </div>
+        <div class="grid-2-asym">
+          <div>
+            <div id="chart-km-disc" class="chart-box sm"></div>
+            <div class="at-risk-table" id="at-risk-disc"></div>
+          </div>
+          <div class="table-wrap">
+            <table class="sci-table" id="table-cv">
+              <thead>
+                <tr>
+                  <th>Ridge Penalty (<span style="text-transform:none;">λ₂</span>)</th>
+                  <th>LASSO Penalty (<span style="text-transform:none;">λ₁</span>)</th>
+                  <th class="num">5-Fold CV C-Index</th>
+                  <th>Selection</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="tab-panel" id="panel-methods">
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Run Locally with Custom TCGA/GEO CSVs &amp; Binary PDF Export</h2>
+              <p class="card-sub">This GitHub Pages demo runs precomputed exact Python outputs in zero-latency browser mode; clone locally for arbitrary CSV uploads and binary FPDF report generation.</p>
+            </div>
+          </div>
+          <div class="methods-list">
+            <div class="method-item">
+              <h4>Quick Local Launch</h4>
+              <p><code>git clone https://github.com/emiresti/oncostat-omics.git</code><br/><code>cd oncostat-omics &amp;&amp; pip install -r requirements.txt</code><br/><code>python -m unittest discover -s tests -v</code> (14/14 passing)<br/><code>python server.py</code> → open <code>http://127.0.0.1:8095</code></p>
+            </div>
+            <div class="method-item">
+              <h4>REST API Endpoints (Starlette + Uvicorn)</h4>
+              <p><code>GET /api/analyze</code> • <code>GET /api/gene/{symbol}</code> • <code>POST /api/upload</code> (custom RNA-Seq counts + clinical CSV) • <code>GET /api/report/pdf</code> • <code>GET /api/export/de.csv</code></p>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Biostatistical Methodology &amp; Verification</h2>
+              <p class="card-sub">Auditable from-first-principles NumPy/Pandas statistical estimators</p>
+            </div>
+          </div>
+          <div class="methods-list">
+            <div class="method-item">
+              <h4>1. DESeq2 Median-of-Ratios &amp; ComBat Empirical Bayes</h4>
+              <p>Geometric-mean pseudo-reference size factors eliminate library-size bias. Parametric ComBat (Johnson et al., <em>Biostatistics</em> 2007) shrinks batch location (γ*) and scale (δ²*) shifts while preserving Tumor/Normal biological covariates.</p>
+            </div>
+            <div class="method-item">
+              <h4>2. Smyth (2004) Limma Empirical Bayes Moderated t-Test</h4>
+              <p>Exact digamma/trigamma moment matching estimates prior df <code>d₀</code> and prior variance <code>s₀²</code>, shrinking noisy variances into <code>s̃²_g = (d₀s₀² + d_g s²_g) / (d₀ + d_g)</code> under BH-FDR and Storey adaptive <code>π₀</code> control.</p>
+            </div>
+            <div class="method-item">
+              <h4>3. Pre-Ranked GSEA &amp; Leakage-Free Elastic-Net Cox Validation</h4>
+              <p>Weighted (p=1) running ES with directional NES normalization, leading-edge extraction, Breslow Cox partial likelihood Newton–Raphson solver, Greenwood log-log KM 95% CIs, 60m RMST, IPCW Time-Dependent ROC (1y/3y/5y), and Decision Curve Analysis.</p>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <div id="gene-modal" class="modal-backdrop hidden" aria-modal="true">
+    <div class="gene-drawer">
+      <div class="gd-head">
+        <div>
+          <span class="gd-kicker" id="gd-pathway">PATHWAY</span>
+          <h2 id="gd-symbol">GENE</h2>
+        </div>
+        <button id="gd-close" class="icon-close" type="button">✕</button>
+      </div>
+      <div class="gd-metrics" id="gd-metrics"></div>
+      <div class="gd-grid">
+        <div class="gd-panel">
+          <h3>Tumor vs. Normal log₂ Expression</h3>
+          <div id="chart-gene-box" class="chart-box sm"></div>
+        </div>
+        <div class="gd-panel">
+          <h3 id="gd-km-title">Tumor Overall Survival (High vs. Low Median Split)</h3>
+          <div id="chart-gene-km" class="chart-box sm"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="sci-tooltip" class="sci-tooltip hidden"></div>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
