@@ -1,0 +1,6 @@
+numpy>=2.0.0
+pandas>=2.2.0
+starlette>=0.38.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+fpdf>=1.7.2
